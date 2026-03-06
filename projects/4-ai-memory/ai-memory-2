@@ -1,0 +1,296 @@
+"""
+Advanced AI Assistant with Persistent Memory
+===========================================
+
+Features:
+- Persistent conversation memory
+- User profile memory (facts about the user)
+- Streaming responses
+- Automatic history summarization
+- Conversation search
+- Export conversations
+- Token-safe history trimming
+- Configurable model
+"""
+
+import os
+import json
+import datetime
+from pathlib import Path
+from dotenv import load_dotenv
+from openai import OpenAI
+
+# ---------------------------
+# Configuration
+# ---------------------------
+
+MODEL = "gpt-4.1-mini"
+MAX_HISTORY_MESSAGES = 25
+
+HISTORY_FILE = "conversation_history.json"
+PROFILE_FILE = "user_profile.json"
+
+load_dotenv()
+
+client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+
+# ---------------------------
+# Utilities
+# ---------------------------
+
+def load_json(file):
+    if Path(file).exists():
+        try:
+            with open(file, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except:
+            return []
+    return []
+
+
+def save_json(file, data):
+    with open(file, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
+
+
+# ---------------------------
+# Conversation Memory
+# ---------------------------
+
+def load_history():
+    return load_json(HISTORY_FILE)
+
+
+def save_history(history):
+    save_json(HISTORY_FILE, history)
+
+
+def trim_history(history):
+    """
+    Prevent token explosion
+    """
+    if len(history) > MAX_HISTORY_MESSAGES:
+        return history[-MAX_HISTORY_MESSAGES:]
+    return history
+
+
+# ---------------------------
+# User Profile Memory
+# ---------------------------
+
+def load_profile():
+    profile = load_json(PROFILE_FILE)
+    if not profile:
+        profile = {"facts": []}
+    return profile
+
+
+def save_profile(profile):
+    save_json(PROFILE_FILE, profile)
+
+
+def remember_fact(fact, profile):
+    profile["facts"].append(fact)
+    save_profile(profile)
+
+
+# ---------------------------
+# Summarize Long History
+# ---------------------------
+
+def summarize_history(history):
+
+    messages = [
+        {"role": "system", "content": "Summarize this conversation briefly."},
+        {"role": "user", "content": str(history)}
+    ]
+
+    response = client.chat.completions.create(
+        model=MODEL,
+        messages=messages,
+        max_tokens=200
+    )
+
+    return response.choices[0].message.content
+
+
+# ---------------------------
+# Search Memory
+# ---------------------------
+
+def search_memory(history, keyword):
+
+    results = []
+
+    for msg in history:
+        if keyword.lower() in msg["content"].lower():
+            results.append(msg)
+
+    return results
+
+
+# ---------------------------
+# Export Conversation
+# ---------------------------
+
+def export_conversation(history):
+
+    filename = f"conversation_export_{datetime.datetime.now().strftime('%Y%m%d_%H%M')}.txt"
+
+    with open(filename, "w", encoding="utf-8") as f:
+        for msg in history:
+            f.write(f"{msg['role'].upper()}: {msg['content']}\n\n")
+
+    print(f"Conversation exported to {filename}")
+
+
+# ---------------------------
+# Chat Function
+# ---------------------------
+
+def chat(user_input, history, profile):
+
+    if not history:
+        system_prompt = f"""
+You are a helpful AI assistant.
+
+User profile facts:
+{profile["facts"]}
+
+Remember relevant details about the user and maintain context.
+"""
+
+        history.append({
+            "role": "system",
+            "content": system_prompt
+        })
+
+    history.append({
+        "role": "user",
+        "content": user_input
+    })
+
+    history = trim_history(history)
+
+    stream = client.chat.completions.create(
+        model=MODEL,
+        messages=history,
+        temperature=0.7,
+        stream=True
+    )
+
+    response_text = ""
+
+    print("AI: ", end="", flush=True)
+
+    for chunk in stream:
+
+        delta = chunk.choices[0].delta
+
+        if delta.content:
+            print(delta.content, end="", flush=True)
+            response_text += delta.content
+
+    print()
+
+    history.append({
+        "role": "assistant",
+        "content": response_text
+    })
+
+    return history
+
+
+# ---------------------------
+# CLI Interface
+# ---------------------------
+
+def show_help():
+
+    print("""
+Commands:
+
+quit                Exit program
+clear               Delete conversation history
+show                Show conversation memory
+summary             Summarize conversation
+search <keyword>    Search memory
+remember <fact>     Save user fact
+profile             Show stored user facts
+export              Export conversation
+help                Show commands
+""")
+
+
+# ---------------------------
+# Main Loop
+# ---------------------------
+
+def main():
+
+    print("\nAI Assistant with Persistent Memory\n")
+
+    history = load_history()
+    profile = load_profile()
+
+    if history:
+        print(f"Loaded {len(history)} previous messages")
+
+    show_help()
+
+    while True:
+
+        user_input = input("\nYou: ").strip()
+
+        if not user_input:
+            continue
+
+        if user_input == "quit":
+            save_history(history)
+            print("Conversation saved.")
+            break
+
+        elif user_input == "clear":
+            history = []
+            save_history(history)
+            print("Memory cleared.")
+
+        elif user_input == "show":
+            for msg in history:
+                print(msg["role"], ":", msg["content"])
+
+        elif user_input == "summary":
+            print(summarize_history(history))
+
+        elif user_input.startswith("search"):
+            keyword = user_input.split(" ", 1)[1]
+            results = search_memory(history, keyword)
+
+            for r in results:
+                print(r["role"], ":", r["content"])
+
+        elif user_input.startswith("remember"):
+            fact = user_input.split(" ", 1)[1]
+            remember_fact(fact, profile)
+            print("Fact stored.")
+
+        elif user_input == "profile":
+            print(profile)
+
+        elif user_input == "export":
+            export_conversation(history)
+
+        elif user_input == "help":
+            show_help()
+
+        else:
+            try:
+                history = chat(user_input, history, profile)
+                save_history(history)
+
+            except Exception as e:
+                print("Error:", e)
+
+
+if __name__ == "__main__":
+    main()

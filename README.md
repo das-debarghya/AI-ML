@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 # AI Projects - Beginner-Friendly Learning Repository
 
 Welcome! This repository contains 5 beginner-friendly AI projects designed to help you learn and build AI applications. Each project includes simple Python templates, clear comments, detailed README files, step-by-step guides, and minimal dependencies.
@@ -80,7 +79,7 @@ Build an AI that analyzes CSV files and identifies data quality issues. Learn ab
 
 1. **Clone the repository**
    ```bash
-   git clone https://github.com/nerdjerry/ai-projects.git
+   git clone https://github.com/das-debarghya/AI-ML.git
    cd ai-projects
    ```
 
@@ -172,9 +171,3 @@ After completing these projects, you can:
 ---
 
 **Happy Learning! 🎓**
-
-If you find these projects helpful, please star ⭐ this repository!
-=======
-# AI-ML
-AI-ML practice
->>>>>>> ac71c93b138ff29ba666051e6c7ed95056be6c9b
